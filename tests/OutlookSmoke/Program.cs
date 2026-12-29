@@ -1,0 +1,103 @@
+using MailMind.Web.Application.Interfaces;
+using MailMind.Web.Application.Services;
+using MailMind.Web.Domain;
+using MailMind.Web.Infrastructure.Outlook;
+using System.Text.Json;
+
+static void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+    Console.WriteLine($"OK · {name}");
+}
+
+var handler = new FakeGraph();
+using var http = new HttpClient(handler);
+var graph = new GraphInboxClient(http);
+handler.Json = """
+{"value":[{"id":"1","parentFolderId":"f1","subject":" Solicitud ","from":{"emailAddress":{"address":"demo@example.org"}},"bodyPreview":"Ejemplo"},{"id":"2","parentFolderId":"f1","from":null,"subject":null},{"id":"3","parentFolderId":"f2"}]}
+""";
+var rows = (await graph.ReadAsync("fake", new(), null, default)).Messages;
+Check(rows[2].Folder == "Archivo" && handler.Lookups == 1, "Catálogo de carpetas");
+Check(rows[0] == new Mail("1","Outlook","demo@example.org","Solicitud","Ejemplo",null,"demo@example.org"), "Mapeo de Graph");
+Check(rows[1] == new Mail("2","Outlook","Remitente desconocido","(Sin asunto)",""), "Campos ausentes");
+Check(rows[2].Id != rows[1].Id, "Mensajes de contenido idéntico");
+handler.Json = """{"value":[]}""";
+Check(((await graph.ReadAsync("fake", new(), null, default)).Messages).Length == 0, "Bandeja vacía");
+foreach (var json in new[] { "{}", """{"value":[{}]}""", """{"value":[{"id":"1"},{"id":"1"}]}""" })
+{
+    handler.Json = json;
+    try { _ = (await graph.ReadAsync("fake", new(), null, default)).Messages; throw new Exception("Respuesta inválida aceptada"); }
+    catch (JsonException) { Console.WriteLine("OK · Respuesta inválida rechazada"); }
+}
+Check(InboxService.Filter(rows, "Todos", " EJEMPLO ").Length == 1, "Búsqueda");
+Check(InboxService.Filter(rows, "Gmail", "").Length == 0, "Proveedor");
+var provider = new FakeProvider(rows);
+var service = new InboxService(provider);
+await service.RefreshAsync(default);
+provider.Rows = [];
+try { await service.RefreshAsync(new CancellationToken(true)); throw new Exception("Cancelación ignorada"); }
+catch (OperationCanceledException) { Check(service.Messages?.Count == 3, "Cancelación conserva la bandeja"); }
+await service.LoadAsync(new(), 1, default);
+Check(service.Number == 2, "Siguiente");
+await service.LoadAsync(new(), -1, default);
+Check(service.Number == 1, "Anterior");
+await service.LoadAsync(new(50), 0, default);
+Check(service.Query.Size == 50 && service.Number == 1, "Cambio de tamaño");
+service.Disconnect();
+Check(service.Messages == null && provider.Disconnected, "Desconexión");
+
+handler.Json = """
+{"value":[{"id":"x","subject":"O'Brien"}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/me/messages?token=opaque"}
+""";
+handler.Second = System.Text.Json.JsonSerializer.Serialize(new { value = Enumerable.Range(1, 23).Select(i =>
+    new { id = i.ToString(), subject = "O'Brien", from = new { emailAddress = new { name = "Ada" } }, parentFolderId = "sub" }) });
+var query = new MailQuery(10, "sub", "O'Brien", "ada");
+var first = await graph.ReadAsync("fake", query, null, default);
+Check(first.Messages.Length == 10 && first.Messages[0].Folder == "Archivo / Personal" &&
+    handler.Last.Contains("mailFolders/sub/messages") && handler.Last.Contains("O''Brien"), "Filtro combinado en página posterior y subcarpeta");
+var second = await graph.ReadAsync("fake", query, first.Next, default);
+var third = await graph.ReadAsync("fake", query, second.Next, default);
+Check(third.Next == null && third.Messages.Length == 3 && first.Messages.Concat(second.Messages).Concat(third.Messages)
+    .Select(m => m.Id).SequenceEqual(Enumerable.Range(1, 23).Select(i => i.ToString())), "Páginas completas sin omisiones ni duplicados");
+handler.Json = """{"value":[]}""";
+foreach (var size in new[] { 10, 25, 50, 100 })
+{
+    await graph.ReadAsync("fake", new(size), null, default);
+    Check(handler.Last.Contains($"$top={size}&"), $"Tamaño {size}");
+}
+try { await graph.ReadAsync("fake", new(101), null, default); throw new Exception("Sin límite"); }
+catch (ArgumentOutOfRangeException) { Console.WriteLine("OK · Límite 100"); }
+
+sealed class FakeProvider(Mail[] rows) : IInboxProvider
+{
+    public Mail[] Rows = rows;
+    public bool Disconnected;
+    public void Disconnect() => Disconnected = true;
+    public Task<MailPage> GetInboxAsync(MailQuery query, MailCursor? cursor, CancellationToken cancellation) =>
+        Task.FromResult(new MailPage(Rows, new MailCursor("next", []), new Dictionary<string,string>()));
+}
+
+sealed class FakeGraph : HttpMessageHandler
+{
+    public string Second = "", Last = "";
+    public int Lookups;
+    public string Json = "";
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        if (request.Method != HttpMethod.Get || request.Headers.Authorization?.ToString() != "Bearer fake"
+            || request.RequestUri?.Host != "graph.microsoft.com" )
+            throw new Exception("Petición incorrecta");
+        if (request.RequestUri.AbsolutePath.EndsWith("/mailFolders/delta"))
+        {
+            Lookups++;
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent("""
+            {"value":[{"id":"f1","displayName":"Recibidos"},{"id":"f2","displayName":"Archivo"},{"id":"sub","displayName":"Personal","parentFolderId":"f2"}]}
+            """) });
+        }
+        if (request.RequestUri.Query == "?token=opaque")
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(Second) });
+        Last = Uri.UnescapeDataString(request.RequestUri.AbsoluteUri);
+        if (!request.RequestUri.Query.Contains("parentFolderId")) throw new Exception("Falta carpeta");
+        return Task.FromResult(new HttpResponseMessage { Content = new StringContent(Json) });
+    }
+}

@@ -1,0 +1,39 @@
+<div class="flex h-[72px] shrink-0 items-center gap-1 border-b px-4 xl:px-7">
+    <div class="lg:hidden"><IconButton Name="arrow-left" Label="Volver a la lista" OnClick="Back" /></div>
+    <IconButton Name="star" Active="@Starred" Label="@(Starred ? "Quitar de destacados" : "Destacar mensaje")" OnClick="Star" />
+    <span class="ml-1 text-xs text-muted">@(Starred ? "Destacado local" : "Vista de lectura")</span>
+    <span class="ml-auto mr-2 text-xs tabular-nums text-muted">@(Index + 1) de @Total</span>
+    <IconButton Name="chevron-left" Label="Mensaje anterior" Disabled="@(Index == 0)" OnClick="() => Move.InvokeAsync(-1)" />
+    <IconButton Name="chevron-right" Label="Mensaje siguiente" Disabled="@(Index + 1 >= Total)" OnClick="() => Move.InvokeAsync(1)" />
+</div>
+<article @key="Item.Id" class="min-h-0 flex-1 overflow-y-auto">
+    <div class="mx-auto max-w-3xl px-6 py-8 wrap-anywhere xl:px-12 xl:py-10">
+        <div class="flex items-center gap-2 text-xs font-medium text-muted">
+            <ProviderMark Provider="@Item.Provider" /> @Item.Provider
+            <span aria-hidden="true">·</span> @(Demo ? "Ejemplo" : "Vista previa")
+        </div>
+        <h2 class="mt-4 text-[26px] leading-tight font-semibold tracking-tight xl:text-3xl">@Item.Subject</h2>
+        <div class="my-7 flex flex-wrap items-center gap-3">
+            <Avatar Name="@Item.From" Large="true" />
+            <div class="min-w-0 flex-1 text-sm font-semibold">@Item.From
+                <div class="mt-1 text-xs font-normal text-muted">@(Item.Address ?? "Para mí")</div>
+            </div>
+            <span class="text-xs text-muted">@Item.Received?.LocalDateTime.ToString("dd MMM, HH:mm", new System.Globalization.CultureInfo("es-CR"))</span>
+        </div>
+        @if (Demo && Item.Id == "demo-0")
+        {
+            <img class="mb-7 w-full rounded-2xl" src="/assets/monteverde.svg" alt="Bosque de Monteverde al atardecer" />
+        }
+        <p class="text-[15px] leading-7 whitespace-pre-line">@(string.IsNullOrWhiteSpace(Item.Body) ? "No hay vista previa disponible." : Item.Body)</p>
+    </div>
+</article>
+@code {
+    [Parameter, EditorRequired] public Mail Item { get; set; } = default!;
+    [Parameter] public bool Demo { get; set; }
+    [Parameter] public bool Starred { get; set; }
+    [Parameter] public int Index { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public EventCallback Back { get; set; }
+    [Parameter] public EventCallback Star { get; set; }
+    [Parameter] public EventCallback<int> Move { get; set; }
+}

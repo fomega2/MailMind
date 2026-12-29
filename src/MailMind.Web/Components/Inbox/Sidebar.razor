@@ -1,0 +1,55 @@
+<aside class="flex h-full flex-col overflow-y-auto border-r bg-side p-4">
+    <div class="flex items-center gap-2.5 px-2 py-3 text-xl font-bold tracking-tight">
+        <svg width="33" height="33" viewBox="0 0 34 34" aria-hidden="true">
+            <rect width="34" height="34" rx="10" fill="#ed6144"/>
+            <path d="M7 23V11l10 8 10-8v12M7 11l10 14 10-14" stroke="white" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        MailMind
+        <div class="ml-auto lg:hidden"><IconButton Name="x" Label="Cerrar menú" OnClick="Close" /></div>
+    </div>
+    <nav class="mt-8 flex flex-col gap-1" aria-label="Buzones">
+        @foreach (var name in Folders)
+        {
+            <button class="folder" aria-current="@(Folder == name ? "page" : null)" @onclick="() => Select.InvokeAsync(name)">
+                <Icon Name="@(name == "Bandeja" ? "inbox" : "star")" />@name
+                <span class="ml-auto text-xs tabular-nums">@(name == "Bandeja" ? Count : Stars)</span>
+            </button>
+        }
+        <h2 class="mt-7 mb-2 px-3 text-[11px] font-semibold tracking-widest text-muted uppercase">@(Connected ? "Cuenta" : "Cuentas demo")</h2>
+        @foreach (var name in Accounts)
+        {
+            <button class="folder" aria-current="@(Folder == name ? "page" : null)" @onclick="() => Select.InvokeAsync(name)">
+                <ProviderMark Provider="@name" />@name
+            </button>
+        }
+    </nav>
+    <div class="mt-3 px-1">
+        <button class="flex w-full items-center justify-center gap-2 rounded-xl border bg-panel py-2.5 text-[13px] font-medium shadow-xs hover:bg-hover" disabled="@Busy" @onclick="Connect">
+            <Icon Name="@(Connected ? "log-out" : "plus")" Size="16" />
+            @(Connected ? "Desconectar" : "Conectar Outlook")
+        </button>
+    </div>
+    <div class="mt-auto pt-8">
+        <button class="folder w-full" @onclick="Theme"><Icon Name="@(Dark ? "sun" : "moon")" />@(Dark ? "Modo claro" : "Modo oscuro")</button>
+        <div class="mt-3 flex items-center gap-3 border-t px-2 pt-5 pb-2">
+            <span class="tool bg-hover"><Icon Name="@(Connected ? "mail" : "monitor")" /></span>
+            <div class="text-sm font-semibold">@(Connected ? "Outlook" : "Demo local")
+                <div class="mt-0.5 text-xs font-normal text-muted">@(Connected ? "Solo lectura" : "Datos de ejemplo")</div>
+            </div>
+        </div>
+    </div>
+</aside>
+@code {
+    private static readonly string[] Folders = ["Bandeja", "Destacados"];
+    private string[] Accounts => Connected ? ["Outlook"] : ["Gmail", "Outlook"];
+    [Parameter] public string Folder { get; set; } = "";
+    [Parameter] public int Count { get; set; }
+    [Parameter] public int Stars { get; set; }
+    [Parameter] public bool Connected { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Dark { get; set; }
+    [Parameter] public EventCallback<string> Select { get; set; }
+    [Parameter] public EventCallback Connect { get; set; }
+    [Parameter] public EventCallback Theme { get; set; }
+    [Parameter] public EventCallback Close { get; set; }
+}

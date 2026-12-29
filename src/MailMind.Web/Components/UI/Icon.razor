@@ -1,0 +1,11 @@
+<svg aria-hidden="true" width="@Size" height="@Size" class="shrink-0" viewBox="0 0 24 24"
+     fill="@(Filled ? "currentColor" : "none")" stroke="currentColor" stroke-width="1.8"
+     stroke-linecap="round" stroke-linejoin="round">
+    <use href="@($"/assets/icons.svg#{Name}")" />
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public int Size { get; set; } = 18;
+    [Parameter] public bool Filled { get; set; }
+}

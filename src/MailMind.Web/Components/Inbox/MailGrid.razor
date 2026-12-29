@@ -1,0 +1,121 @@
+@{
+    var filtered = Filtered();
+    var rows = Remote ? filtered : filtered.Skip((localPage - 1) * size).Take(size).ToArray();
+    var hasNext = Remote ? Page?.Next != null : localPage * size < filtered.Length;
+    var first = rows.Length == 0 ? 0 : (Current - 1) * size + 1;
+    var position = Array.FindIndex(rows, m => m.Id == openId);
+}
+<section class="flex min-h-0 flex-1 flex-col">
+    @if (position >= 0)
+    {
+        var item = rows[position];
+        <div class="flex items-center gap-2 border-b px-5 py-2">
+            <button class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-hover" @onclick="Close">
+                <Icon Name="table-2" /> Volver a la tabla
+            </button>
+            <span class="ml-auto truncate text-xs text-muted">@item.Folder</span>
+        </div>
+        <Reader Item="item" Index="position" Total="rows.Length" Demo="@(!Connected)" Starred="Stars.Contains(item.Id)"
+                Back="Close" Star="() => Star.InvokeAsync(item.Id)" Move="step => openId = rows[position + step].Id" />
+    }
+    else
+    {
+        <header class="flex flex-wrap items-center gap-2 px-4 pt-5 pb-4 md:px-8 md:pt-8">
+            <div class="lg:hidden"><IconButton Name="menu" Label="Abrir menú" OnClick="Menu" /></div>
+            <h1 class="text-xl font-semibold tracking-tight md:text-2xl">@Folder</h1>
+            <span class="rounded-md bg-tint px-2 py-1 text-xs font-semibold text-accent">@rows.Length</span>
+            <div class="ml-auto flex items-center gap-1">
+                @if (Connected) { <IconButton Name="refresh-cw" Label="Actualizar Outlook" Disabled="Busy" OnClick="Refresh" /> }
+                <button class="flex items-center gap-2 rounded-lg border p-2 text-sm font-medium hover:bg-hover" title="Vista de lectura" aria-label="Vista de lectura" @onclick="Switch">
+                    <Icon Name="columns-3" /><span class="hidden sm:inline">Vista de lectura</span>
+                </button>
+            </div>
+        </header>
+        <form @onsubmit="Apply" @onsubmit:preventDefault class="grid grid-cols-2 items-end gap-3 px-4 pb-5 md:grid-cols-[1fr_1.6fr_1fr_auto] md:px-8">
+            <label class="text-xs font-medium text-muted">Carpeta
+                <select class="field" disabled="@Busy" @bind="mailFolder" @bind:after="Edited">
+                    <option value="">Todas</option>
+                    @foreach (var option in Options)
+                    {
+                        <option value="@option.Key">@option.Value</option>
+                    }
+                </select>
+            </label>
+            <label class="text-xs font-medium text-muted">Asunto
+                <input class="field" placeholder="Filtrar asunto…" type="search" @bind="subject" disabled="@Busy" @bind:event="oninput" @bind:after="Edited" maxlength="200" />
+            </label>
+            <label class="text-xs font-medium text-muted">Remitente
+                <input class="field" placeholder="Nombre o correo" type="search" @bind="sender" disabled="@Busy" @bind:event="oninput" @bind:after="Edited" maxlength="200" />
+            </label>
+            <div class="flex items-center gap-1">
+                @if (Remote)
+                {
+                    <button type="submit" class="h-10 rounded-lg bg-accent px-3 text-sm font-semibold text-panel" disabled="@Busy">Buscar</button>
+                }
+                <button type="button" class="h-10 rounded-lg px-2 text-sm font-medium text-accent hover:bg-tint"
+                        disabled="@(Busy || (!Filtering && (!Remote || Applied == new MailQuery(size))))" @onclick="Clear">Limpiar</button>
+            </div>
+        </form>
+        <div @key="(Current, Applied)" class="mx-4 mb-3 min-h-0 overflow-auto rounded-xl border md:mx-8">
+            <table class="w-full table-fixed text-left text-sm max-md:block">
+                <thead class="sticky top-0 z-10 bg-side text-xs text-muted max-md:hidden">
+                    <tr>
+                        <th class="w-12" aria-label="Destacado"></th>
+                        @foreach (var col in Columns)
+                        {
+                            <th class="@col.Width" title="Ordenar página" scope="col" aria-sort="@(sort == col.Name ? descending ? "descending" : "ascending" : "none")">
+                                <button class="flex items-center gap-2 py-3.5 font-semibold hover:text-ink" @onclick="() => Order(col.Name)">
+                                    @col.Name <Icon Name="@(sort != col.Name ? "arrow-up-down" : descending ? "arrow-down" : "arrow-up")" Size="14" />
+                                </button>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody class="max-md:block">
+                    @foreach (var row in rows)
+                    {
+                        var starred = Stars.Contains(row.Id);
+                        <tr @key="row.Id" class="cursor-pointer border-t hover:bg-hover max-md:grid max-md:grid-cols-[40px_1fr_auto] max-md:items-center max-md:gap-y-1 max-md:py-3" @onclick="() => openId = row.Id">
+                            <td class="pl-1 text-center max-md:row-span-2" @onclick:stopPropagation>
+                                <IconButton Name="star" Active="starred" Label="@((starred ? "Quitar destacado de " : "Destacar ") + row.Subject)" OnClick="() => Star.InvokeAsync(row.Id)" />
+                            </td>
+                            <td class="truncate pr-3 md:py-4" title="@(row.Address ?? row.From)">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="hidden xl:block"><Avatar Name="@row.From" /></div>
+                                    <span class="truncate font-medium">@row.From</span>
+                                </div>
+                            </td>
+                            <td class="pr-4 max-md:col-span-2 max-md:col-start-2 max-md:row-start-2">
+                                <button class="block w-full truncate text-left hover:text-accent" title="@row.Subject">@row.Subject</button>
+                            </td>
+                            <td class="pr-3 max-md:col-start-2 max-md:row-start-3">
+                                <span class="inline-flex max-w-full items-center gap-1.5 rounded-md bg-side px-2 py-1 text-xs text-muted"><ProviderMark Provider="@row.Provider" /><span class="truncate" title="@row.Folder">@row.Folder</span></span>
+                            </td>
+                            <td class="pr-3 text-xs whitespace-nowrap text-muted max-md:col-start-3 max-md:row-start-1">@row.Received?.LocalDateTime.ToString("dd MMM, HH:mm", Culture)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (rows.Length == 0)
+            {
+                <p role="status" class="p-8 text-center text-sm text-muted">@(Filtering ? "No hay mensajes que coincidan con los filtros." : EmptyText)</p>
+            }
+        </div>
+        <footer class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted md:px-8">
+            <span role="status">@(rows.Length == 0 ? "0" : $"{first}–{first + rows.Length - 1}") @(Remote ? "· Outlook" : $"de {filtered.Length}")</span>
+            <label class="flex items-center gap-2">Por página
+                <select class="rounded-lg border bg-panel p-2 text-ink" disabled="@Busy" value="@size" @onchange="Resize">
+                    @foreach (var option in new[] { 10, 25, 50, 100 })
+                    {
+                        <option value="@option">@option</option>
+                    }
+                </select>
+            </label>
+            <div class="flex items-center gap-2">
+                <IconButton Name="chevron-left" Label="Página anterior" Disabled="@(Busy || Current <= 1)" OnClick="() => Move(-1)" />
+                <span>Página @Current</span>
+                <IconButton Name="chevron-right" Label="Página siguiente" Disabled="@(Busy || !hasNext)" OnClick="() => Move(1)" />
+            </div>
+        </footer>
+    }
+</section>

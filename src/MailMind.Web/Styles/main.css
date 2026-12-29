@@ -1,0 +1,43 @@
+@import "tailwindcss" source(none);
+@source "../Components";
+@font-face {
+  font-family: Inter;
+  src: url("/assets/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@theme {
+  --font-sans: Inter, sans-serif;
+  --color-panel: #fff;
+  --color-side: #f7f8fa;
+  --color-hover: #edf0f4;
+  --color-ink: #202332;
+  --color-muted: #646b7c;
+  --color-accent: #b43e26;
+  --color-tint: #fff0e9;
+  --color-line: #e6e8ee;
+}
+.dark {
+  color-scheme: dark;
+  --color-panel: #1c1f28;
+  --color-side: #161821;
+  --color-hover: #2b303d;
+  --color-ink: #f2f3fa;
+  --color-muted: #afb6c9;
+  --color-accent: #ffa88f;
+  --color-tint: #462e2b;
+  --color-line: #343844;
+}
+@layer base {
+  * { border-color: var(--color-line); }
+  button:enabled { cursor: pointer; }
+  button:disabled { opacity: .4; }
+  button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  * { scrollbar-width: thin; }
+}
+@layer components {
+  .tool { @apply inline-flex size-9 shrink-0 items-center justify-center rounded-lg enabled:hover:bg-hover; }
+  .folder { @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted hover:bg-hover; }
+  .folder[aria-current=page] { @apply bg-tint font-semibold text-accent; }
+}
+@layer components { .field { @apply mt-2 block h-10 w-full min-w-0 rounded-lg border bg-panel px-3 text-sm font-normal text-ink focus:outline-accent; } }

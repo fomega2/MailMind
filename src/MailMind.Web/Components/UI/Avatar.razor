@@ -1,0 +1,12 @@
+<span aria-hidden="true" class="grid shrink-0 place-items-center rounded-full font-semibold @(Large ? "size-11 text-sm" : "size-9 text-xs") @Palette[Name.Length % Palette.Length]">
+    @Initials
+</span>
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public bool Large { get; set; }
+    private static readonly string[] Palette = [
+        "bg-indigo-100 text-indigo-800", "bg-teal-100 text-teal-800", "bg-orange-100 text-orange-800",
+        "bg-purple-100 text-purple-800", "bg-rose-100 text-rose-800", "bg-sky-100 text-sky-800"];
+    private string Initials => string.Concat(Name.Split([' ', '.', '@'], StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(word => System.Globalization.StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+}

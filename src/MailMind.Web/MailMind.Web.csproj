@@ -7,4 +7,15 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <TailwindInput Include="Components/**/*.razor;Components/**/*.cs" />
+  </ItemGroup>
+  <Target Name="BuildTailwind" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="@(TailwindInput);Styles/main.css;../../package-lock.json" Outputs="wwwroot/app.css">
+    <Exec WorkingDirectory="../.." Command="npm run css" />
+  </Target>
 </Project>

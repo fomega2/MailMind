@@ -1,0 +1,42 @@
+<div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3" aria-label="Mensajes">
+    @if (Messages.Count == 0)
+    {
+        <p role="status" class="p-6 text-center text-sm text-muted">@EmptyText</p>
+    }
+    @foreach (var item in Messages)
+    {
+        var starred = Stars.Contains(item.Id);
+        <div @key="item.Id" class="relative mb-1 rounded-xl @(Selected == item.Id ? "bg-tint" : "hover:bg-hover")">
+            <button class="flex w-full gap-3 rounded-xl p-3.5 text-left" aria-current="@(Selected == item.Id ? "true" : null)"
+                    @onclick="() => Select.InvokeAsync(item.Id)">
+                <Avatar Name="@item.From" />
+                <span class="min-w-0 flex-1">
+                    <span class="flex items-center gap-2">
+                        <span class="flex-1 truncate text-sm font-semibold">@item.From</span>
+                        <span class="text-[11px] tabular-nums text-muted">@Time(item)</span>
+                    </span>
+                    <span class="mt-1 block truncate pr-5 text-[13px] font-medium">@item.Subject</span>
+                    <span class="mt-1 block truncate pr-5 text-xs text-muted">@item.Body</span>
+                </span>
+            </button>
+            <div class="absolute right-1.5 bottom-2">
+                <IconButton Name="star" Active="@starred" Label="@((starred ? "Quitar destacado de " : "Destacar ") + item.Subject)" OnClick="() => Star.InvokeAsync(item.Id)" />
+            </div>
+        </div>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Mail> Messages { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlySet<string> Stars { get; set; } = new HashSet<string>();
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public string EmptyText { get; set; } = "";
+    [Parameter] public EventCallback<string> Select { get; set; }
+    [Parameter] public EventCallback<string> Star { get; set; }
+
+    private static string Time(Mail mail)
+    {
+        if (mail.Received is not { } received) return "";
+        var date = received.LocalDateTime;
+        return date.ToString(date.Date == DateTime.Today ? "HH:mm" : "dd MMM", new System.Globalization.CultureInfo("es-CR"));
+    }
+}

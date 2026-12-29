@@ -1,0 +1,1 @@
+{"name":"mailmind","private":true,"scripts":{"css":"tailwindcss -i src/MailMind.Web/Styles/main.css -o src/MailMind.Web/wwwroot/app.css --minify","watch":"npm run css -- --watch"},"devDependencies":{"@fontsource-variable/inter":"^6.0.1","@tailwindcss/cli":"^4.3.5","lucide-static":"^1.96.0","tailwindcss":"^4.3.5"}}

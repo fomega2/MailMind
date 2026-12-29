@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/MailMind.Web/MailMind.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OutlookSmoke/OutlookSmoke.csproj" />
+  </Folder>
 </Solution>

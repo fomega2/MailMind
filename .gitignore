@@ -3,3 +3,4 @@ obj/
 .env
 *.db*
 .DS_Store
+node_modules/

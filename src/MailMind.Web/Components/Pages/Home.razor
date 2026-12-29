@@ -1,39 +1,68 @@
 @page "/"
 @rendermode InteractiveServer
-<PageTitle>MailMind · Bandeja</PageTitle>
-<main>
-<header><strong>✉　MailMind</strong><small>Demo local</small></header>
-<h1>Bandeja unificada</h1>
-<p>Mensajes de ejemplo · Sin cuentas conectadas</p>
-<input type="search" aria-label="Buscar correo" placeholder="Buscar por remitente, asunto o contenido" @bind="query" @bind:event="oninput" />
-<nav>
-@foreach (var name in new[] { "Todos", "Gmail", "Outlook" })
-{
-    <button aria-pressed="@(source == name ? "true" : "false")" @onclick="() => source = name">@name</button>
+<PageTitle>MailMind · @folder</PageTitle>
+@{
+    var results = Results;
+    var index = Math.Max(0, Array.FindIndex(results, item => item.Id == selected));
+    var current = results.ElementAtOrDefault(index);
 }
-</nav>
-@if (!Results.Any())
-{
-    <p>No hay coincidencias. Probá con otra búsqueda.</p>
-}
-@foreach (var item in Results)
-{
-    <details @key="item">
-        <summary><small>@item.Provider</small>@item.From <b>@item.Subject</b></summary>
-        <p>@item.Body</p>
-    </details>
-}
+<main class="flex h-dvh overflow-hidden bg-panel text-ink @(dark ? "dark" : "")" @onkeydown="OnKey">
+    @if (menu)
+    {
+        <button class="fixed inset-0 z-10 bg-black/25 lg:hidden" aria-label="Ocultar menú" @onclick="CloseMenu"></button>
+    }
+    <div class="fixed inset-y-0 left-0 z-20 w-60 shrink-0 lg:static lg:w-56 xl:w-60 @(menu ? "block" : "hidden lg:block")">
+        <Sidebar Folder="@folder" Count="@Messages.Count" Stars="@stars.Count" Connected="@Connected" Dark="@dark" Busy="@busy"
+                 Select="ChooseFolder" Connect="ToggleConnection" Theme="() => dark = !dark" Close="CloseMenu" />
+    </div>
+    <div class="flex min-w-0 flex-1 flex-col">
+        @if (status.Length > 0)
+        {
+            <div class="flex items-center gap-2 border-b bg-tint px-4 py-2 text-sm" role="status">
+                <span class="flex-1">@status</span>
+                @if (busy) { <button class="font-semibold underline" @onclick="Cancel">Cancelar</button> }
+                else { <IconButton Name="x" Label="Cerrar aviso" OnClick="() => status = string.Empty" /> }
+            </div>
+        }
+        @if (gridView)
+        {
+            <MailGrid Page="Inbox.Page" Number="Inbox.Number" Applied="Inbox.Query" Navigate="NavigateAsync" @key="(folder, Connected)" Messages="results" Folder="@folder" Stars="stars" Star="ToggleStar"
+                      Connected="Connected" Busy="busy" Refresh="LoadAsync" EmptyText="@EmptyText"
+                      Menu="() => menu = true" Switch="SwitchView" />
+        }
+        else
+        {
+        <div class="flex min-h-0 flex-1">
+            <section class="min-w-0 flex-1 flex-col border-r lg:flex lg:w-[345px] lg:flex-none xl:w-[390px] @(reading && current != null ? "hidden" : "flex")">
+                <header class="flex h-[72px] shrink-0 items-center gap-2 px-5">
+                    <div class="lg:hidden"><IconButton Name="menu" Label="Abrir menú" OnClick="() => menu = true" /></div>
+                    <h1 class="text-xl font-semibold tracking-tight">@folder</h1>
+                    <span class="rounded-md bg-tint px-2 py-0.5 text-xs font-semibold text-accent">@results.Length</span>
+                    <div class="ml-auto"><IconButton Name="table-2" Label="Vista de tabla" OnClick="SwitchView" /></div>
+                    @if (Connected)
+                    {
+                        <div><IconButton Name="refresh-cw" Label="Actualizar Outlook" Disabled="@busy" OnClick="LoadAsync" /></div>
+                    }
+                </header>
+                <label class="mx-5 mb-4 flex items-center gap-2 rounded-xl border bg-side px-3 text-muted focus-within:ring-2 focus-within:ring-accent">
+                    <Icon Name="search" Size="17" />
+                    <input type="search" aria-label="Buscar correo" placeholder="Buscar correos…" class="min-w-0 flex-1 py-2.5 text-sm text-ink outline-none"
+                           @bind="query" @bind:event="oninput" @bind:after="ClearSelection" />
+                </label>
+                <MessageList Messages="results" Selected="@current?.Id" Stars="stars" Select="Read" Star="ToggleStar" EmptyText="@EmptyText" />
+            </section>
+            <section class="min-w-0 flex-1 flex-col lg:flex @(reading && current != null ? "flex" : "hidden")" aria-label="Lectura">
+                @if (current != null)
+                {
+                    <Reader Item="current" Index="index" Total="results.Length" Demo="@(!Connected)" Starred="stars.Contains(current.Id)"
+                            Back="Back" Star="() => ToggleStar(current.Id)" Move="step => Read(results[index + step].Id)" />
+                }
+                else
+                {
+                    <div class="m-auto flex flex-col items-center gap-3 p-6 text-sm text-muted"><Icon Name="mail-open" Size="36" />@EmptyText</div>
+                }
+            </section>
+        </div>
+        }
+    </div>
 </main>
-@code {
-    record Mail(string Provider, string From, string Subject, string Body);
-    string query = "", source = "Todos";
-    readonly Mail[] messages = [
-        new("Gmail", "Tienda Norte", "Tu pedido está en camino", "La entrega está prevista para el viernes. Código de seguimiento TN-2048."),
-        new("Outlook", "Academia Digital", "Taller de inteligencia artificial", "El taller de RAG empieza el martes a las 18:00. Traé tu computadora."),
-        new("Gmail", "Nube Personal", "Renovación de tu suscripción", "Tu plan de almacenamiento se renueva el 15 de enero por $3."),
-        new("Outlook", "Hotel Brisa", "Reserva confirmada", "La reserva incluye dos noches y desayuno. El ingreso es a partir de las 15:00.")
-    ];
-    IEnumerable<Mail> Results => messages.Where(m =>
-        (source == "Todos" || source == m.Provider) &&
-        $"{m.From} {m.Subject} {m.Body}".Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
-}
