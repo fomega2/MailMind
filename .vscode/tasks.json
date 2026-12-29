@@ -1,0 +1,1 @@
+{"version":"2.0.0","tasks":[{"label":"Iniciar MailMind","type":"process","command":"dotnet","args":["run","--project","src/MailMind.Web"],"group":{"kind":"build","isDefault":true},"problemMatcher":"$msCompile"}]}

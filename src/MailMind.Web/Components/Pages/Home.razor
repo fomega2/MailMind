@@ -1,0 +1,39 @@
+@page "/"
+@rendermode InteractiveServer
+<PageTitle>MailMind · Bandeja</PageTitle>
+<main>
+<header><strong>✉　MailMind</strong><small>Demo local</small></header>
+<h1>Bandeja unificada</h1>
+<p>Mensajes de ejemplo · Sin cuentas conectadas</p>
+<input type="search" aria-label="Buscar correo" placeholder="Buscar por remitente, asunto o contenido" @bind="query" @bind:event="oninput" />
+<nav>
+@foreach (var name in new[] { "Todos", "Gmail", "Outlook" })
+{
+    <button aria-pressed="@(source == name ? "true" : "false")" @onclick="() => source = name">@name</button>
+}
+</nav>
+@if (!Results.Any())
+{
+    <p>No hay coincidencias. Probá con otra búsqueda.</p>
+}
+@foreach (var item in Results)
+{
+    <details @key="item">
+        <summary><small>@item.Provider</small>@item.From <b>@item.Subject</b></summary>
+        <p>@item.Body</p>
+    </details>
+}
+</main>
+@code {
+    record Mail(string Provider, string From, string Subject, string Body);
+    string query = "", source = "Todos";
+    readonly Mail[] messages = [
+        new("Gmail", "Tienda Norte", "Tu pedido está en camino", "La entrega está prevista para el viernes. Código de seguimiento TN-2048."),
+        new("Outlook", "Academia Digital", "Taller de inteligencia artificial", "El taller de RAG empieza el martes a las 18:00. Traé tu computadora."),
+        new("Gmail", "Nube Personal", "Renovación de tu suscripción", "Tu plan de almacenamiento se renueva el 15 de enero por $3."),
+        new("Outlook", "Hotel Brisa", "Reserva confirmada", "La reserva incluye dos noches y desayuno. El ingreso es a partir de las 15:00.")
+    ];
+    IEnumerable<Mail> Results => messages.Where(m =>
+        (source == "Todos" || source == m.Provider) &&
+        $"{m.From} {m.Subject} {m.Body}".Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
+}
