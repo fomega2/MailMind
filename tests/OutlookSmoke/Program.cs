@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using Microsoft.JSInterop;
+using MailMind.Web.Infrastructure.Sessions;
 using MailMind.Web.Infrastructure.Gmail;
 using MailMind.Web.Application.Interfaces;
 using MailMind.Web.Application.Services;
@@ -78,6 +82,62 @@ Check(googlePage.Messages.Single() == new Mail("gmail:m1", "Gmail", "Ana", "Pago
 Check(googlePage.Next?.NextUrl == "next+=", "Gmail · token de página");
 var end = await gmail.ReadAsync("fake", filter, googlePage.Next, default);
 Check(end.Next == null && end.Messages.Length == 0, "Gmail · final de resultados");
+
+var browser = new FakeStorage();
+var ring = Directory.CreateTempSubdirectory("mailmind-test-");
+SessionVault Reopen() => new(new ProtectedLocalStorage(browser, DataProtectionProvider.Create(ring)));
+var vault = Reopen();
+await vault.SaveAsync("Gmail", "fake-google-refresh");
+await vault.SaveAsync("Outlook", "fake-microsoft-cache");
+Check(browser.Values.Count == 2 && browser.Values.Values.All(v => !v.Contains("fake-")), "Sesiones cifradas");
+Check(await Reopen().ReadAsync("Gmail") == "fake-google-refresh" &&
+      await Reopen().ReadAsync("Outlook") == "fake-microsoft-cache", "Restauración al recrear el circuito");
+await vault.DeleteAsync("Gmail");
+Check(await Reopen().ReadAsync("Gmail") == null && await Reopen().ReadAsync("Outlook") != null, "Desconexión independiente");
+ring.Delete(recursive: true);
+var combined = new InboxService(new UnifiedProvider(new Feed("Outlook", 0, 24), new Feed("Gmail", 1, 13)));
+var chronological = new List<Mail>();
+do
+{
+    await combined.LoadAsync(new(), combined.Number == 0 ? 0 : 1, default);
+    chronological.AddRange(combined.Messages!);
+} while (combined.Page?.Next != null && combined.Number < 10);
+Check(chronological.Count == 37 && chronological.DistinctBy(m => m.Id).Count() == 37 &&
+      chronological.SequenceEqual(chronological.OrderByDescending(m => m.Received)), "Unificada · orden y paginación sin pérdidas");
+await combined.LoadAsync(new(), -1, default);
+Check(combined.Messages!.SequenceEqual(chronological.Skip(20).Take(10)), "Unificada · volver a página anterior");
+await combined.LoadAsync(new(10, "Gmail:in"), 0, default);
+Check(combined.Messages!.Count == 10 && combined.Messages.All(m => m.Provider == "Gmail")
+      && combined.Page!.Folders.Count == 2, "Unificada · filtro por proveedor y carpeta");
+
+sealed class FakeStorage : IJSRuntime
+{
+    public Dictionary<string,string> Values { get; } = [];
+    public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => InvokeAsync<T>(identifier, default, args);
+    public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args)
+    {
+        var key = (string)args![0]!;
+        if (identifier.EndsWith("getItem")) return ValueTask.FromResult((T)(object)Values.GetValueOrDefault(key)!);
+        if (identifier.EndsWith("setItem")) Values[key] = (string)args[1]!;
+        else if (identifier.EndsWith("removeItem")) Values.Remove(key);
+        else throw new Exception(identifier);
+        return ValueTask.FromResult(default(T)!);
+    }
+}
+
+sealed class Feed(string name, int offset, int count) : IInboxProvider
+{
+    public void Disconnect() { }
+    public Task<MailPage> GetInboxAsync(MailQuery q, MailCursor? cursor, CancellationToken ct)
+    {
+        int start = int.Parse(cursor?.NextUrl ?? "0");
+        var page = Enumerable.Range(start, Math.Min(q.Size, count - start)).Select(i =>
+            new Mail(name+i, name, name, "Test", "", DateTimeOffset.UnixEpoch.AddMinutes(-2*i-offset))).ToArray();
+        var next = start + page.Length;
+        return Task.FromResult(new MailPage(page, next < count ? new MailCursor(next.ToString(), []) : null,
+            new Dictionary<string,string> { ["in"] = "Inbox" }));
+    }
+}
 
 sealed class FakeProvider(Mail[] rows) : IInboxProvider
 {

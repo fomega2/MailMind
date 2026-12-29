@@ -1,3 +1,4 @@
+using MailMind.Web.Infrastructure.Sessions;
 using MailMind.Web.Application.Services;
 using MailMind.Web.Components.Inbox;
 using MailMind.Web.Domain;
@@ -9,8 +10,10 @@ public partial class Home : IDisposable
 {
     [Inject(Key = "Outlook")] private InboxService Outlook { get; set; } = default!;
     [Inject(Key = "Gmail")] private InboxService Gmail { get; set; } = default!;
+    [Inject(Key = "Unificada")] private InboxService Unified { get; set; } = default!;
+    [Inject] private SessionVault Vault { get; set; } = default!;
     private string active = "Outlook";
-    private InboxService Inbox => active == "Gmail" ? Gmail : Outlook;
+    private InboxService Inbox => active switch { "Gmail" => Gmail, "Unificada" => Unified, _ => Outlook };
     private string[] Accounts => new[] { Outlook.Page != null ? "Outlook" : "", Gmail.Page != null ? "Gmail" : "" }
         .Where(name => name.Length > 0).ToArray();
 
@@ -18,6 +21,41 @@ public partial class Home : IDisposable
     {
         if (Outlook.Page == null && Gmail.Page != null) active = "Gmail";
     }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || Connected) return;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        pending = timeout;
+        status = "Recuperando cuentas…";
+        StateHasChanged();
+        async Task<string?> Restore(string name, InboxService service)
+        {
+            try { await service.RestoreAsync(timeout.Token); return null; }
+            catch (InboxException ex) { return $"{name} · {ex.Message}"; }
+        }
+        try
+        {
+            var notices = await Task.WhenAll(Restore("Outlook", Outlook), Restore("Gmail", Gmail));
+            active = Accounts.FirstOrDefault() ?? "Outlook";
+            status = string.Join(" ", notices.Where(n => n != null));
+            if (Accounts.Length == 2) await OpenBothAsync(timeout.Token);
+        }
+        catch (InboxException ex) { status = ex.Message; }
+        catch (OperationCanceledException) { status = "Recuperación cancelada."; }
+        finally
+        {
+            pending = null;
+            if (!disposed) StateHasChanged();
+        }
+    }
+
+    private async Task OpenBothAsync(CancellationToken ct)
+    {
+        await Unified.RefreshAsync(ct);
+        active = "Unificada";
+        ChooseFolder("Bandeja");
+    }
+
     private readonly Mail[] demo = DemoInbox.Create();
     private readonly HashSet<string> stars = new();
     private readonly Dictionary<string, Mail> favorites = new();
@@ -75,6 +113,9 @@ public partial class Home : IDisposable
         var target = name == "Gmail" ? Gmail : Outlook;
         if (target.Page != null)
         {
+            try { await Vault.DeleteAsync(name); }
+            catch (InboxException ex) { status = ex.Message; return; }
+            Unified.Disconnect();
             target.Disconnect();
             foreach (var id in favorites.Where(pair => pair.Value.Provider == name).Select(pair => pair.Key).ToArray())
             {
@@ -89,16 +130,22 @@ public partial class Home : IDisposable
         await RunAsync(target, new MailQuery(), 0, name);
     }
 
-    private void Activate(string name)
+    private async Task Activate(string name)
     {
-        if (busy || !Accounts.Contains(name)) return;
+        if (name == "Unificada" && Unified.Page == null && Accounts.Length == 2)
+        {
+            await RunAsync(Unified, new MailQuery(), 0, name);
+            return;
+        }
+        if (busy || !(Accounts.Contains(name) || name == "Unificada" && Unified.Page != null)) return;
         active = name;
         ChooseFolder("Bandeja");
         status = "";
     }
 
     private void Cancel() => pending?.Cancel();
-    public void Dispose() => Cancel();
+    private bool disposed;
+    public void Dispose() { disposed = true; Cancel(); }
 
     private Task LoadAsync() => NavigateAsync((Inbox.Query, 0));
 
@@ -120,6 +167,11 @@ public partial class Home : IDisposable
                 if (!Connected) { stars.Clear(); favorites.Clear(); }
                 active = name;
                 ChooseFolder("Bandeja");
+                if (Accounts.Length == 2 && target != Unified)
+                {
+                    status = "Combinando Gmail y Outlook…";
+                    await OpenBothAsync(timeout.Token);
+                }
             }
             ClearSelection();
             status = "";

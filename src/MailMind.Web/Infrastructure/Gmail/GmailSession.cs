@@ -1,3 +1,5 @@
+using MailMind.Web.Infrastructure.Sessions;
+using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Flows;
 using Google.Apis.Util.Store;
@@ -6,11 +8,19 @@ using System.Text.Json;
 
 namespace MailMind.Web.Infrastructure.Gmail;
 
-internal sealed class GmailSession(IConfiguration configuration)
+internal sealed class GmailSession(IConfiguration configuration, SessionVault vault)
 {
     private UserCredential? credential;
     private const string Scope = "https://www.googleapis.com/auth/gmail.readonly";
-    public void Disconnect() => credential = null;
+    private string? savedRefresh;
+    public void Disconnect() { savedRefresh = null; credential = null; }
+
+    public async Task<bool> RestoreAsync(CancellationToken ct)
+    {
+        savedRefresh = await vault.ReadAsync("Gmail");
+        ct.ThrowIfCancellationRequested();
+        return !string.IsNullOrEmpty(savedRefresh);
+    }
 
     public async Task<string> GetTokenAsync(CancellationToken ct)
     {
@@ -29,11 +39,34 @@ internal sealed class GmailSession(IConfiguration configuration)
                 throw new InboxException("Seleccioná un JSON de cliente OAuth de escritorio de Google.");
             var initializer = new GoogleAuthorizationCodeFlow.Initializer
             {
+                Prompt = savedRefresh == null ? "consent" : null,
                 ClientSecrets = new ClientSecrets { ClientId = id.GetString(), ClientSecret = secret.GetString() }
             };
-            credential = await GoogleWebAuthorizationBroker.AuthorizeAsync(initializer, [Scope],
-                "mailmind", true, ct, new NullDataStore());
+            if (savedRefresh != null)
+            {
+                initializer.Scopes = [Scope];
+                initializer.DataStore = new NullDataStore();
+                credential = new UserCredential(new GoogleAuthorizationCodeFlow(initializer), "mailmind",
+                    new TokenResponse { RefreshToken = savedRefresh });
+            }
+            else
+            {
+                credential = await GoogleWebAuthorizationBroker.AuthorizeAsync(initializer, [Scope],
+                    "mailmind", true, ct, new NullDataStore());
+            }
         }
-        return await credential.GetAccessTokenForRequestAsync(cancellationToken: ct);
+        var access = await credential.GetAccessTokenForRequestAsync(cancellationToken: ct);
+        ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrEmpty(credential.Token.RefreshToken) && savedRefresh == null)
+        {
+            Disconnect();
+            throw new InboxException("Google no entregó un token de renovación. Volvé a autorizar Gmail.");
+        }
+        if (credential.Token.RefreshToken is { Length: > 0 } refresh && refresh != savedRefresh)
+        {
+            await vault.SaveAsync("Gmail", refresh);
+            savedRefresh = refresh;
+        }
+        return access;
     }
 }

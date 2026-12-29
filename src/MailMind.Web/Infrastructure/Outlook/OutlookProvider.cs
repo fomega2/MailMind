@@ -7,6 +7,8 @@ namespace MailMind.Web.Infrastructure.Outlook;
 
 internal sealed class OutlookProvider(OutlookSession session, GraphInboxClient graph) : IInboxProvider
 {
+    public Task<bool> RestoreAsync(CancellationToken ct) => session.RestoreAsync(ct);
+
     public void Disconnect() { session.Disconnect(); graph.Clear(); }
 
     public async Task<MailPage> GetInboxAsync(MailQuery query, MailCursor? cursor, CancellationToken cancellation)

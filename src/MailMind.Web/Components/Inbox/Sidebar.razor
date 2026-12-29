@@ -16,6 +16,13 @@
             </button>
         }
         <h2 class="mt-7 mb-2 px-3 text-[11px] font-semibold tracking-widest text-muted uppercase">@(Connected ? "Cuentas" : "Cuentas demo")</h2>
+        @if (Accounts.Length == 2)
+        {
+            <button class="folder" disabled="@Busy" aria-current="@(Active == "Unificada" ? "page" : null)"
+                    @onclick='() => Activate.InvokeAsync("Unificada")'>
+                <Icon Name="inbox" /> Ambas cuentas
+            </button>
+        }
         @foreach (var name in Connected ? Accounts : Providers)
         {
             <button class="folder" disabled="@Busy" aria-current="@((Connected ? Active : Folder) == name ? "page" : null)" @onclick="() => Connected ? Activate.InvokeAsync(name) : Select.InvokeAsync(name)">

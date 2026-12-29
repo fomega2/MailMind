@@ -11,6 +11,11 @@ public sealed class InboxService(IInboxProvider provider)
     public MailQuery Query { get; private set; } = new();
     public int Number => history.Count;
 
+    public async Task RestoreAsync(CancellationToken ct)
+    {
+        if (Page == null && await provider.RestoreAsync(ct)) await RefreshAsync(ct);
+    }
+
     public Task RefreshAsync(CancellationToken cancellation) => LoadAsync(Query, 0, cancellation);
 
     public async Task LoadAsync(MailQuery query, int direction, CancellationToken cancellation)

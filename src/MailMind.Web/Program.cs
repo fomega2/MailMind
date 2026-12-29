@@ -1,3 +1,4 @@
+using MailMind.Web.Infrastructure.Sessions;
 using MailMind.Web.Application.Interfaces;
 using MailMind.Web.Application.Services;
 using MailMind.Web.Infrastructure.Outlook;
@@ -16,11 +17,15 @@ void RegisterMailClient<T>() where T : class =>
         AllowAutoRedirect = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)
     });
+builder.Services.AddScoped<SessionVault>();
 builder.Services.AddScoped<OutlookSession>();
 builder.Services.AddScoped<GmailSession>();
 builder.Services.AddKeyedScoped<IInboxProvider, OutlookProvider>("Outlook");
 builder.Services.AddKeyedScoped<IInboxProvider, GmailProvider>("Gmail");
-foreach (var key in new[] { "Outlook", "Gmail" })
+builder.Services.AddKeyedScoped<IInboxProvider>("Unificada", (services, _) => new UnifiedProvider(
+    services.GetRequiredKeyedService<IInboxProvider>("Outlook"),
+    services.GetRequiredKeyedService<IInboxProvider>("Gmail")));
+foreach (var key in new[] { "Outlook", "Gmail", "Unificada" })
     builder.Services.AddKeyedScoped<InboxService>(key, (services, name) =>
         new InboxService(services.GetRequiredKeyedService<IInboxProvider>(name)));
 

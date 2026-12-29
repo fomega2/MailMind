@@ -1,22 +1,30 @@
 # MailMind
 
-Aplicación personal para una sola computadora. Requiere .NET 10 y Node.js 22 o superior. Ejecutá `npm ci` en la raíz antes de la primera compilación. En VS Code, usá Cmd+Shift+B o ejecutá `dotnet run --project src/MailMind.Web`. Abrí http://localhost:5186. Para detener el servidor usá Ctrl+C en la terminal. Mantené el servidor en localhost, sin túneles ni puertos compartidos.
+Aplicación personal para una sola computadora. Requiere .NET 10 y Node.js 22 o superior. Ejecutá `npm ci` en la raíz antes de la primera compilación. En VS Code, usá Cmd+Shift+B o ejecutá `dotnet run --project src/MailMind.Web`. Abrí http://localhost:5201. Para detener el servidor usá Ctrl+C en la terminal. Mantené el servidor en localhost, sin túneles ni puertos compartidos.
+
+## Sesiones y bandeja unificada
+
+Usá siempre http://localhost:5201 en el mismo perfil de navegador. Conectá cada cuenta una vez en esta versión. Al abrir la app se restaura cada sesión de forma independiente. Con dos cuentas, **Ambas cuentas** muestra los mensajes mezclados por fecha y permite filtrar por carpeta o etiqueta de origen. Podés cambiar a Gmail u Outlook sin perder la página de cada vista.
+
+ASP.NET Core Data Protection cifra la caché MSAL y el token de renovación de Google antes de guardarlos en el almacenamiento local del navegador. Las claves de la app deben conservarse entre reinicios y estar protegidas por los permisos de la cuenta del sistema. Usá un perfil privado de uso personal, sin navegación incógnita. Borrar el almacenamiento, cambiar de puerto o perder las claves requiere volver a ingresar. Desconectar elimina la sesión guardada de ese proveedor en este perfil. Cerrá otras pestañas activas para terminar sus sesiones en memoria.
+
+Google limita a siete días los tokens de renovación de Gmail con la aplicación externa en modo de prueba. [Vencimiento de tokens](https://developers.google.com/identity/protocols/oauth2#expiration).
 
 ## Outlook personal
 
 1. En Microsoft Entra, registrá MailMind para cuentas personales de Microsoft. En Autenticación elegí la plataforma de escritorio y móvil con redirección `http://localhost`. MSAL abre el navegador local con un puerto dinámico. No creés un secreto de cliente.
 2. Configurá únicamente el permiso delegado Microsoft Graph Mail.Read para correo. Para cambiar de registro usá la variable de entorno `Outlook__ClientId` con el ID de aplicación antes de iniciar el servidor.
 3. En la barra lateral, presioná Conectar Outlook y autorizá la lectura en Microsoft. La aplicación solicita la primera página del buzón y el catálogo de carpetas y reemplaza la demo. El permiso permite leer el buzón completo. No se solicita envío ni escritura.
-4. Actualizar consulta de nuevo a Graph. Desconectar descarta la sesión de la app, sin revocar el consentimiento en Microsoft ni cerrar la sesión del navegador. Una recarga completa requiere volver a conectar.
+4. Actualizar consulta de nuevo a Graph. Desconectar descarta la sesión de la app, sin revocar el consentimiento en Microsoft ni cerrar la sesión del navegador.
 
-Los mensajes y la caché de MSAL quedan en memoria del proceso durante la sesión Blazor. No hay sincronización persistente ni RAG todavía. La búsqueda de la vista de lectura filtra la página cargada en memoria.
+Los mensajes quedan en memoria del proceso durante la sesión Blazor. No hay sincronización persistente ni RAG todavía. La búsqueda de la vista de lectura filtra la página cargada en memoria.
 
 ## Gmail personal
 
 1. En [Google Cloud](https://console.cloud.google.com/) usá un proyecto personal y habilitá Gmail API.
 2. En Google Auth Platform configurá MailMind como aplicación externa en pruebas y agregá tu dirección de Gmail como usuario de prueba. En acceso a datos elegí únicamente https://www.googleapis.com/auth/gmail.readonly.
 3. Creá un cliente OAuth de tipo aplicación de escritorio. Descargá el JSON y guardalo fuera del repositorio en `~/.config/mailmind/gmail-oauth.json` con acceso limitado a tu usuario. También podés indicar la ruta absoluta en `Gmail__CredentialsPath`. No compartas el archivo ni lo subas a Git.
-4. Pulsá Conectar Gmail en el menú y completá la autorización en el navegador. El flujo usa PKCE y mantiene los tokens en memoria. Desconectar borra la sesión local. Para revocar el permiso, usá la configuración de tu cuenta de Google.
+4. Pulsá Conectar Gmail en el menú y completá la autorización en el navegador. El flujo usa PKCE y guarda el token de renovación cifrado. Desconectar borra la sesión local. Para revocar el permiso, usá la configuración de tu cuenta de Google.
 
 El permiso de lectura cubre todo el buzón. La interfaz pide etiquetas, encabezados y extractos, sin descargar adjuntos. La lista incluye spam y papelera. Los filtros usan la búsqueda de Gmail por frase de asunto y remitente. El destacado de MailMind es local e independiente de las estrellas de Gmail.
 
