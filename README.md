@@ -9,7 +9,16 @@ Aplicación personal para una sola computadora. Requiere .NET 10 y Node.js 22 o 
 3. En la barra lateral, presioná Conectar Outlook y autorizá la lectura en Microsoft. La aplicación solicita la primera página del buzón y el catálogo de carpetas y reemplaza la demo. El permiso permite leer el buzón completo. No se solicita envío ni escritura.
 4. Actualizar consulta de nuevo a Graph. Desconectar descarta la sesión de la app, sin revocar el consentimiento en Microsoft ni cerrar la sesión del navegador. Una recarga completa requiere volver a conectar.
 
-Los mensajes y la caché de MSAL quedan en memoria del proceso durante la sesión Blazor. No hay sincronización persistente, acceso a Gmail ni RAG todavía. La búsqueda de la vista de lectura filtra la página cargada en memoria.
+Los mensajes y la caché de MSAL quedan en memoria del proceso durante la sesión Blazor. No hay sincronización persistente ni RAG todavía. La búsqueda de la vista de lectura filtra la página cargada en memoria.
+
+## Gmail personal
+
+1. En [Google Cloud](https://console.cloud.google.com/) usá un proyecto personal y habilitá Gmail API.
+2. En Google Auth Platform configurá MailMind como aplicación externa en pruebas y agregá tu dirección de Gmail como usuario de prueba. En acceso a datos elegí únicamente https://www.googleapis.com/auth/gmail.readonly.
+3. Creá un cliente OAuth de tipo aplicación de escritorio. Descargá el JSON y guardalo fuera del repositorio en `~/.config/mailmind/gmail-oauth.json` con acceso limitado a tu usuario. También podés indicar la ruta absoluta en `Gmail__CredentialsPath`. No compartas el archivo ni lo subas a Git.
+4. Pulsá Conectar Gmail en el menú y completá la autorización en el navegador. El flujo usa PKCE y mantiene los tokens en memoria. Desconectar borra la sesión local. Para revocar el permiso, usá la configuración de tu cuenta de Google.
+
+El permiso de lectura cubre todo el buzón. La interfaz pide etiquetas, encabezados y extractos, sin descargar adjuntos. La lista incluye spam y papelera. Los filtros usan la búsqueda de Gmail por frase de asunto y remitente. El destacado de MailMind es local e independiente de las estrellas de Gmail.
 
 ## Prueba sin credenciales
 
@@ -25,7 +34,7 @@ Las capas se organizan por carpetas dentro de MailMind.Web. La dirección de las
 - Components/Pages/Home.razor contiene la vista. Home.razor.cs maneja los eventos y cancela la solicitud al salir de la página. Components/Inbox/MessageList.razor representa mensajes por su identificador estable.
 - Program.cs registra las dependencias. La sesión y la bandeja viven en el circuito de Blazor Server. No las registres como singleton.
 
-Para incorporar Gmail, implementá IInboxProvider con un cliente propio y agregá selección por proveedor en la capa de aplicación. Para combinar cuentas, usá una clave compuesta por cuenta, proveedor e identificador del mensaje.
+Infrastructure/Gmail implementa IInboxProvider. Cada proveedor tiene su propio InboxService por circuito y conserva la última página y los filtros aplicados. La barra lateral cambia de buzón sin mezclar las páginas.
 
 ## Verificación
 

@@ -4,3 +4,7 @@ obj/
 *.db*
 .DS_Store
 node_modules/
+
+client_secret*.json
+credentials.json
+gmail-oauth.json

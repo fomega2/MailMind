@@ -25,14 +25,14 @@
             <h1 class="text-xl font-semibold tracking-tight md:text-2xl">@Folder</h1>
             <span class="rounded-md bg-tint px-2 py-1 text-xs font-semibold text-accent">@rows.Length</span>
             <div class="ml-auto flex items-center gap-1">
-                @if (Connected) { <IconButton Name="refresh-cw" Label="Actualizar Outlook" Disabled="Busy" OnClick="Refresh" /> }
+                @if (Connected) { <IconButton Name="refresh-cw" Label="Actualizar bandeja" Disabled="Busy" OnClick="Refresh" /> }
                 <button class="flex items-center gap-2 rounded-lg border p-2 text-sm font-medium hover:bg-hover" title="Vista de lectura" aria-label="Vista de lectura" @onclick="Switch">
                     <Icon Name="columns-3" /><span class="hidden sm:inline">Vista de lectura</span>
                 </button>
             </div>
         </header>
         <form @onsubmit="Apply" @onsubmit:preventDefault class="grid grid-cols-2 items-end gap-3 px-4 pb-5 md:grid-cols-[1fr_1.6fr_1fr_auto] md:px-8">
-            <label class="text-xs font-medium text-muted">Carpeta
+            <label class="text-xs font-medium text-muted">@(Remote && Provider == "Gmail" ? "Etiqueta" : "Carpeta")
                 <select class="field" disabled="@Busy" @bind="mailFolder" @bind:after="Edited">
                     <option value="">Todas</option>
                     @foreach (var option in Options)
@@ -65,7 +65,7 @@
                         {
                             <th class="@col.Width" title="Ordenar página" scope="col" aria-sort="@(sort == col.Name ? descending ? "descending" : "ascending" : "none")">
                                 <button class="flex items-center gap-2 py-3.5 font-semibold hover:text-ink" @onclick="() => Order(col.Name)">
-                                    @col.Name <Icon Name="@(sort != col.Name ? "arrow-up-down" : descending ? "arrow-down" : "arrow-up")" Size="14" />
+                                    @(Remote && Provider == "Gmail" && col.Name == "Carpeta" ? "Etiquetas" : col.Name) <Icon Name="@(sort != col.Name ? "arrow-up-down" : descending ? "arrow-down" : "arrow-up")" Size="14" />
                                 </button>
                             </th>
                         }
@@ -102,7 +102,7 @@
             }
         </div>
         <footer class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted md:px-8">
-            <span role="status">@(rows.Length == 0 ? "0" : $"{first}–{first + rows.Length - 1}") @(Remote ? "· Outlook" : $"de {filtered.Length}")</span>
+            <span role="status">@(rows.Length == 0 ? "0" : $"{first}–{first + rows.Length - 1}") @(Remote ? $"· {Provider}" : $"de {filtered.Length}")</span>
             <label class="flex items-center gap-2">Por página
                 <select class="rounded-lg border bg-panel p-2 text-ink" disabled="@Busy" value="@size" @onchange="Resize">
                     @foreach (var option in new[] { 10, 25, 50, 100 })

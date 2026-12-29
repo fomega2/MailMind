@@ -1,3 +1,4 @@
+using MailMind.Web.Infrastructure.Gmail;
 using MailMind.Web.Application.Interfaces;
 using MailMind.Web.Application.Services;
 using MailMind.Web.Domain;
@@ -68,6 +69,16 @@ foreach (var size in new[] { 10, 25, 50, 100 })
 try { await graph.ReadAsync("fake", new(101), null, default); throw new Exception("Sin límite"); }
 catch (ArgumentOutOfRangeException) { Console.WriteLine("OK · Límite 100"); }
 
+using var googleHttp = new HttpClient(new FakeGmail());
+var gmail = new GmailClient(googleHttp);
+var filter = new MailQuery(10, "INBOX", "pago", "Ana");
+var googlePage = await gmail.ReadAsync("fake", filter, null, default);
+Check(googlePage.Messages.Single() == new Mail("gmail:m1", "Gmail", "Ana", "Pago", "A & B",
+    DateTimeOffset.UnixEpoch, "ana@example.org", "Recibidos, Finanzas"), "Gmail · etiquetas, encabezados y vista previa");
+Check(googlePage.Next?.NextUrl == "next+=", "Gmail · token de página");
+var end = await gmail.ReadAsync("fake", filter, googlePage.Next, default);
+Check(end.Next == null && end.Messages.Length == 0, "Gmail · final de resultados");
+
 sealed class FakeProvider(Mail[] rows) : IInboxProvider
 {
     public Mail[] Rows = rows;
@@ -99,5 +110,27 @@ sealed class FakeGraph : HttpMessageHandler
         Last = Uri.UnescapeDataString(request.RequestUri.AbsoluteUri);
         if (!request.RequestUri.Query.Contains("parentFolderId")) throw new Exception("Falta carpeta");
         return Task.FromResult(new HttpResponseMessage { Content = new StringContent(Json) });
+    }
+}
+
+sealed class FakeGmail : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var uri = request.RequestUri!;
+        if (uri.Host != "gmail.googleapis.com" || request.Method != HttpMethod.Get ||
+            request.Headers.Authorization?.ToString() != "Bearer fake") throw new Exception("Permiso incorrecto");
+        var query = Uri.UnescapeDataString(uri.Query);
+        string json = uri.Segments.Last() switch
+        {
+            "labels" => """{"labels":[{"id":"INBOX","name":"INBOX"},{"id":"L","name":"Finanzas"}]}""",
+            "messages" when query.Contains("pageToken=next+=") => "{}",
+            "messages" when query.Contains("labelIds=INBOX") && query.Contains("subject:\"pago\" from:\"Ana\"") =>
+                """{"messages":[{"id":"m1"}],"nextPageToken":"next+="}""",
+            "m1" when query.Contains("format=metadata") =>
+                """{"labelIds":["INBOX","L"],"snippet":"A &amp; B","internalDate":"0","payload":{"headers":[{"name":"From","value":"Ana <ana@example.org>"},{"name":"Subject","value":"Pago"}]}}""",
+            _ => throw new Exception("Consulta de Gmail incorrecta")
+        };
+        return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
     }
 }

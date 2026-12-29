@@ -12,7 +12,7 @@
         <button class="fixed inset-0 z-10 bg-black/25 lg:hidden" aria-label="Ocultar menú" @onclick="CloseMenu"></button>
     }
     <div class="fixed inset-y-0 left-0 z-20 w-60 shrink-0 lg:static lg:w-56 xl:w-60 @(menu ? "block" : "hidden lg:block")">
-        <Sidebar Folder="@folder" Count="@Messages.Count" Stars="@stars.Count" Connected="@Connected" Dark="@dark" Busy="@busy"
+        <Sidebar Active="@active" Accounts="Accounts" Activate="Activate" Folder="@folder" Count="@Messages.Count" Stars="@stars.Count" Connected="@Connected" Dark="@dark" Busy="@busy"
                  Select="ChooseFolder" Connect="ToggleConnection" Theme="() => dark = !dark" Close="CloseMenu" />
     </div>
     <div class="flex min-w-0 flex-1 flex-col">
@@ -26,7 +26,7 @@
         }
         @if (gridView)
         {
-            <MailGrid Page="Inbox.Page" Number="Inbox.Number" Applied="Inbox.Query" Navigate="NavigateAsync" @key="(folder, Connected)" Messages="results" Folder="@folder" Stars="stars" Star="ToggleStar"
+            <MailGrid Provider="@active" Page="Inbox.Page" Number="Inbox.Number" Applied="Inbox.Query" Navigate="NavigateAsync" @key="(folder, Connected, active)" Messages="results" Folder="@folder" Stars="stars" Star="ToggleStar"
                       Connected="Connected" Busy="busy" Refresh="LoadAsync" EmptyText="@EmptyText"
                       Menu="() => menu = true" Switch="SwitchView" />
         }
@@ -41,7 +41,7 @@
                     <div class="ml-auto"><IconButton Name="table-2" Label="Vista de tabla" OnClick="SwitchView" /></div>
                     @if (Connected)
                     {
-                        <div><IconButton Name="refresh-cw" Label="Actualizar Outlook" Disabled="@busy" OnClick="LoadAsync" /></div>
+                        <div><IconButton Name="refresh-cw" Label="Actualizar bandeja" Disabled="@busy" OnClick="LoadAsync" /></div>
                     }
                 </header>
                 <label class="mx-5 mb-4 flex items-center gap-2 rounded-xl border bg-side px-3 text-muted focus-within:ring-2 focus-within:ring-accent">

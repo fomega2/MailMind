@@ -7,6 +7,7 @@ public partial class MailGrid
 {
     [Parameter, EditorRequired] public Mail[] Messages { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlySet<string> Stars { get; set; } = new HashSet<string>();
+    [Parameter] public string Provider { get; set; } = "";
     [Parameter] public string Folder { get; set; } = "";
     [Parameter] public string EmptyText { get; set; } = "";
     [Parameter] public bool Connected { get; set; }

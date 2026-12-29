@@ -7,7 +7,17 @@ namespace MailMind.Web.Components.Pages;
 
 public partial class Home : IDisposable
 {
-    [Inject] private InboxService Inbox { get; set; } = default!;
+    [Inject(Key = "Outlook")] private InboxService Outlook { get; set; } = default!;
+    [Inject(Key = "Gmail")] private InboxService Gmail { get; set; } = default!;
+    private string active = "Outlook";
+    private InboxService Inbox => active == "Gmail" ? Gmail : Outlook;
+    private string[] Accounts => new[] { Outlook.Page != null ? "Outlook" : "", Gmail.Page != null ? "Gmail" : "" }
+        .Where(name => name.Length > 0).ToArray();
+
+    protected override void OnInitialized()
+    {
+        if (Outlook.Page == null && Gmail.Page != null) active = "Gmail";
+    }
     private readonly Mail[] demo = DemoInbox.Create();
     private readonly HashSet<string> stars = new();
     private readonly Dictionary<string, Mail> favorites = new();
@@ -58,12 +68,31 @@ public partial class Home : IDisposable
         if (folder == "Destacados" && stars.Count == 0) ClearSelection();
     }
 
-    private async Task ToggleConnection()
+    private async Task ToggleConnection(string name)
     {
+        if (busy) return;
         CloseMenu();
-        if (!Connected) { await LoadAsync(); return; }
-        Inbox.Disconnect();
-        stars.Clear(); favorites.Clear();
+        var target = name == "Gmail" ? Gmail : Outlook;
+        if (target.Page != null)
+        {
+            target.Disconnect();
+            foreach (var id in favorites.Where(pair => pair.Value.Provider == name).Select(pair => pair.Key).ToArray())
+            {
+                favorites.Remove(id);
+                stars.Remove(id);
+            }
+            active = Accounts.FirstOrDefault() ?? "Outlook";
+            ChooseFolder("Bandeja");
+            status = "";
+            return;
+        }
+        await RunAsync(target, new MailQuery(), 0, name);
+    }
+
+    private void Activate(string name)
+    {
+        if (busy || !Accounts.Contains(name)) return;
+        active = name;
         ChooseFolder("Bandeja");
         status = "";
     }
@@ -73,19 +102,23 @@ public partial class Home : IDisposable
 
     private Task LoadAsync() => NavigateAsync((Inbox.Query, 0));
 
-    private async Task NavigateAsync((MailQuery Query, int Direction) request)
+    private Task NavigateAsync((MailQuery Query, int Direction) request) =>
+        RunAsync(Inbox, request.Query, request.Direction, active);
+
+    private async Task RunAsync(InboxService target, MailQuery filters, int direction, string name)
     {
         if (busy) return;
-        var firstLoad = !Connected;
+        var firstLoad = target.Page == null;
         status = firstLoad ? "Completá el inicio de sesión en el navegador de esta Mac." : "Actualizando…";
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(firstLoad ? 3 : 15));
         pending = timeout;
         try
         {
-            await Inbox.LoadAsync(request.Query, request.Direction, timeout.Token);
+            await target.LoadAsync(filters, direction, timeout.Token);
             if (firstLoad)
             {
-                stars.Clear(); favorites.Clear();
+                if (!Connected) { stars.Clear(); favorites.Clear(); }
+                active = name;
                 ChooseFolder("Bandeja");
             }
             ClearSelection();
